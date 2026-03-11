@@ -1,282 +1,325 @@
-# -------------------------
-# Bio Pick Decomposer: Futuristic Sci-Fi Version
-# -------------------------
-
-from typing import Dict
-import json, os
 import streamlit as st
-import speech_recognition as sr
+import difflib
 
-# -------------------------
-# Data: Expanded Biodegradable Materials
-# -------------------------
-DEFAULT_DB: Dict[str, Dict] = {
-    "cellulose": {
-        "type": "material",
-        "aliases": ["paper substrate", "plant fiber", "cellulose substrate"],
-        "description": "Cellulose is a plant-based polymer used as a biodegradable substrate. It decomposes easily in compost conditions.",
-        "safe_dismantle": [
-            "Separate non-biodegradable components (metal, solder).",
-            "Remove electronic components containing heavy metals."
-        ],
-        "decomposition_steps": [
-            "Home composting is possible (warm & moist pile).",
-            "Shred cellulose for faster decomposition."
-        ],
-        "expected_time": "Weeks to months",
-        "safety_notes": "Remove metals and electronics before composting."
-    },
-    "silk fibroin": {
-        "type": "material",
-        "aliases": ["silk", "silk protein", "fibroin"],
-        "description": "Silk fibroin is biodegradable and biocompatible, used in transient electronics.",
-        "safe_dismantle": [
-            "Remove batteries and circuits.",
-            "Cut away non-biodegradable connectors."
-        ],
-        "decomposition_steps": [
-            "Silk degrades biologically in moist soil or compost.",
-            "Shred silk for faster breakdown."
-        ],
-        "expected_time": "Weeks to a few months",
-        "safety_notes": "Ensure no hazardous additives remain."
-    },
-    "polylactic acid": {
-        "type": "material",
-        "aliases": ["pla", "polylactic", "polylactide"],
-        "description": "PLA is a compostable bioplastic from renewable resources.",
-        "safe_dismantle": [
-            "Remove electronic components and metals."
-        ],
-        "decomposition_steps": [
-            "Industrial composting recommended.",
-            "Mechanical recycling if industrial compost unavailable."
-        ],
-        "expected_time": "Months in industrial compost",
-        "safety_notes": "Separate mixed-material products first."
-    },
-    "magnesium": {
-        "type": "material",
-        "aliases": ["mg", "magnesium metal"],
-        "description": "Magnesium is a biodegradable metal used in transient electronics.",
-        "safe_dismantle": [
-            "Handle with gloves; avoid sparks.",
-            "Separate from non-biodegradable electronics."
-        ],
-        "decomposition_steps": [
-            "Dissolves in water slowly over weeks.",
-            "Ensure small pieces for safe decomposition."
-        ],
-        "expected_time": "Weeks",
-        "safety_notes": "Do not ingest or expose to flames during dismantle."
-    },
-    "zinc oxide": {
-        "type": "material",
-        "aliases": ["zno", "zinc oxide nanoparticles"],
-        "description": "Zinc oxide is used in biodegradable sensors and coatings.",
-        "safe_dismantle": [
-            "Use gloves and mask.",
-            "Avoid inhaling fine powders."
-        ],
-        "decomposition_steps": [
-            "Biodegrades in soil over months.",
-            "Can be washed safely into compost in minimal amounts."
-        ],
-        "expected_time": "Months",
-        "safety_notes": "Avoid large-scale release; handle powders carefully."
-    }
-}
+# ------------------------------------------------
+# PAGE CONFIG
+# ------------------------------------------------
 
-USER_DB_PATH = "bio_pick_user_db.json"
+st.set_page_config(
+    page_title="BioPick AI Decomposer",
+    page_icon="🛰️",
+    layout="wide"
+)
 
-def load_user_db(path):
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except:
-            return {}
-    return {}
+# ------------------------------------------------
+# FUTURISTIC CSS
+# ------------------------------------------------
 
-def save_user_db(path, data):
-    try:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-    except Exception as e:
-        st.error(f"Failed to save DB: {e}")
-
-def build_master_db():
-    db = {k.lower(): v for k, v in DEFAULT_DB.items()}
-    user_db = load_user_db(USER_DB_PATH)
-    for k, v in user_db.items():
-        db[k.lower()] = v
-    return db
-
-def fuzzy_lookup(query, db, n=5):
-    import difflib
-    query = query.lower().strip()
-    candidates = []
-    for k, v in db.items():
-        candidates.append(k)
-        candidates.extend([a.lower() for a in v.get("aliases", [])])
-    if query in db:
-        return query, []
-    if query in candidates:
-        for k, v in db.items():
-            if query == k or query in [a.lower() for a in v.get("aliases", [])]:
-                return k, []
-    matches = difflib.get_close_matches(query, candidates, n=n, cutoff=0.5)
-    matched_keys = []
-    for m in matches:
-        if m in db:
-            matched_keys.append(m)
-        else:
-            for k, v in db.items():
-                if m in [a.lower() for a in v.get("aliases", [])]:
-                    matched_keys.append(k)
-                    break
-    seen = set()
-    matched_keys = [x for x in matched_keys if not (x in seen or seen.add(x))]
-    best = matched_keys[0] if matched_keys else None
-    return best, matched_keys
-
-# -------------------------
-# Streamlit Layout
-# -------------------------
-st.set_page_config(page_title="Bio Pick Decomposer", page_icon="🛰️", layout="wide")
-
-# Futuristic CSS
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
 
-body {
-    background-color: #0b0e13;
-    background-image: url('https://images.unsplash.com/photo-1612832021541-6f7f45abef15?ixlib=rb-4.0.3&auto=format&fit=crop&w=1950&q=80');
-    background-size: cover;
-    background-attachment: fixed;
-    color: #00ffcc;
-    font-family: 'Orbitron', sans-serif;
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600&family=Inter:wght@300;400;500&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'Inter', sans-serif;
+    background: radial-gradient(circle at top,#0f2027,#000814);
+    color:#e0f7fa;
 }
 
-h1,h2,h3,h4 {color: #00ffcc;}
+/* NAVBAR */
 
-.stButton>button {
-    background-color: #1e2a38;
-    color: #00ffcc;
-    border-radius: 10px;
-    border: 1px solid #00ffcc;
-    transition: all 0.3s ease;
+.navbar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding:15px 40px;
+    background:rgba(0,0,0,0.6);
+    backdrop-filter:blur(12px);
+    border-bottom:1px solid rgba(0,255,213,0.3);
 }
 
-.stButton>button:hover {
-    background-color: #00ffcc;
-    color: #0b0e13;
+.navbar h2{
+    font-family:'Orbitron';
+    color:#00ffd5;
 }
 
-.stTextInput>div>input {
-    background-color: #1e2a38;
-    color: #00ffcc;
-    border-radius: 5px;
-    border: 1px solid #00ffcc;
+/* HERO */
+
+.hero{
+    text-align:center;
+    padding:60px 20px;
 }
 
-.stExpanderHeader {
-    background-color: rgba(0,255,204,0.1);
-    border-left: 4px solid #00ffcc;
-    border-radius: 5px;
-    padding: 10px;
+.hero h1{
+    font-family:'Orbitron';
+    font-size:3rem;
+    color:#00ffd5;
+    text-shadow:0 0 20px rgba(0,255,213,0.6);
+}
+
+.hero p{
+    opacity:0.8;
+}
+
+/* CARDS */
+
+.card{
+    background:rgba(5,20,35,0.9);
+    border-radius:18px;
+    padding:30px;
+    border:1px solid rgba(0,255,213,0.25);
+    box-shadow:0 0 20px rgba(0,255,213,0.1);
+}
+
+/* STEPS */
+
+.step{
+    background:#02121d;
+    padding:12px;
+    margin:10px 0;
+    border-left:4px solid #00ffd5;
+    border-radius:8px;
+}
+
+/* FOOTER */
+
+.footer{
+    text-align:center;
+    padding:30px;
+    opacity:0.7;
 }
 
 </style>
 """, unsafe_allow_html=True)
 
-st.title("🛰️ Bio Pick Decomposer")
-st.markdown("Discover **safe dismantling & decomposition steps** for biodegradable electronics and materials.")
+# ------------------------------------------------
+# NAVBAR
+# ------------------------------------------------
 
-db = build_master_db()
+st.markdown("""
+<div class="navbar">
+<h2>🛰️ BioPick AI</h2>
+<div>♻ Sustainability • 🌍 Environment • 🧪 Science</div>
+</div>
+""", unsafe_allow_html=True)
 
-# Input: Text or Audio
-st.subheader("Search a Material or Product")
-mode = st.radio("Input Mode:", ["Text", "Audio"])
-query = ""
+# ------------------------------------------------
+# HERO
+# ------------------------------------------------
 
-if mode == "Text":
-    query = st.text_input("Enter material/product name (e.g., PLA, cellulose, silk sensor):")
-elif mode == "Audio":
-    st.info("Click 'Record' and speak the material name.")
-    if st.button("Record"):
-        r = sr.Recognizer()
-        with sr.Microphone() as source:
-            st.info("Listening...")
-            audio = r.listen(source, timeout=5)
-            try:
-                query = r.recognize_google(audio)
-                st.success(f"You said: {query}")
-            except Exception as e:
-                st.error(f"Could not understand audio: {e}")
+st.markdown("""
+<div class="hero">
+<h1>Bio Pick Decomposer</h1>
+<p>AI-Driven Sustainable Material Decomposition Engine</p>
+<p><b>Industry Prototype for Smart Waste Management</b></p>
+</div>
+""", unsafe_allow_html=True)
 
-# -------------------------
-# Display Info with Futuristic Cards
-# -------------------------
-if query:
-    best_key, suggestions = fuzzy_lookup(query, db)
-    if best_key:
-        info = db[best_key]
-        st.markdown(f"## {best_key.title()} — {info.get('type','')}")
-        st.markdown(f"**Description:** {info.get('description','No description available.')}")
-        st.markdown(f"**Expected Decomposition Time:** {info.get('expected_time','Varies')}")
+# ------------------------------------------------
+# MATERIAL DATABASE
+# ------------------------------------------------
 
-        # Safety & Dismantle
-        with st.expander("⚠️ Safety & Dismantling Guidelines", expanded=True):
-            for i, s in enumerate(info.get("safe_dismantle", []),1):
-                st.write(f"{i}. {s}")
-            if info.get("safety_notes"):
-                st.info(f"Safety Note: {info.get('safety_notes')}")
+MATERIAL_DB = {
 
-        # Decomposition steps
-        with st.expander("🌱 Decomposition / Disposal Steps", expanded=True):
-            for i, s in enumerate(info.get("decomposition_steps", []),1):
-                st.write(f"{i}. {s}")
+    "plastic": "non_biodegradable",
+    "plastic bottle": "non_biodegradable",
+    "pet": "non_biodegradable",
 
-        # Related matches
-        if suggestions:
-            st.info("Related matches: " + ", ".join([s.title() for s in suggestions]))
+    "glass": "recyclable",
+
+    "paper": "biodegradable",
+    "cardboard": "biodegradable",
+
+    "cotton": "biodegradable",
+
+    "wood": "biodegradable",
+
+    "metal": "recyclable",
+
+    "aluminum": "recyclable",
+
+    "battery": "hazardous",
+
+    "electronic": "hazardous",
+
+    "rubber": "non_biodegradable",
+
+}
+
+# ------------------------------------------------
+# MATERIAL CLASSIFIER
+# ------------------------------------------------
+
+def classify_material(material):
+
+    material = material.lower()
+
+    if material in MATERIAL_DB:
+        return MATERIAL_DB[material]
+
+    matches = difflib.get_close_matches(material, MATERIAL_DB.keys(), n=1, cutoff=0.6)
+
+    if matches:
+        return MATERIAL_DB[matches[0]]
+
+    return "unknown"
+
+# ------------------------------------------------
+# DECOMPOSITION ENGINE
+# ------------------------------------------------
+
+def generate_steps(material, category):
+
+    base_steps = [
+
+        f"Identify the composition of {material}.",
+
+        f"Separate {material} from electronic, metallic, or hazardous components.",
+
+        f"Clean the {material} to remove oils, chemicals, or contaminants.",
+
+        f"Cut or break the {material} into smaller pieces to increase surface area."
+
+    ]
+
+    if category == "biodegradable":
+
+        extra = [
+
+            "Place material in a controlled compost environment.",
+
+            "Maintain moisture, oxygen flow, and microbial activity.",
+
+            "Allow bacteria and fungi to naturally decompose the material.",
+
+            "Convert decomposed matter into organic soil nutrients.",
+
+            "Use resulting compost for sustainable agriculture."
+
+        ]
+
+    elif category == "recyclable":
+
+        extra = [
+
+            "Transport the material to an authorized recycling facility.",
+
+            "Sort and process the material using industrial recycling equipment.",
+
+            "Re-melt or reform the material into reusable raw materials.",
+
+            "Ensure recycling avoids environmental pollution."
+
+        ]
+
+    elif category == "hazardous":
+
+        extra = [
+
+            "Do NOT attempt household decomposition.",
+
+            "Store material in sealed safe containers.",
+
+            "Transport to certified hazardous waste disposal facility.",
+
+            "Follow government environmental safety regulations."
+
+        ]
+
     else:
-        st.error("No match found. Try another name.")
 
-# -------------------------
-# User Contribution
-# -------------------------
-st.markdown("---")
-st.header("🛠️ Contribute a Material/Product (Local)")
-with st.expander("Add or Update Entry"):
-    name_input = st.text_input("Material / Product Name", key="add_name")
-    typ = st.selectbox("Type", ["material", "product"], key="add_type")
-    desc = st.text_area("Short Description", key="add_desc")
-    aliases_raw = st.text_input("Aliases (comma separated)", key="add_aliases")
-    dismantle_raw = st.text_area("Safe Dismantle Steps (one per line)", key="add_dismantle")
-    decomp_raw = st.text_area("Decomposition Steps (one per line)", key="add_decomp")
-    expected_time = st.text_input("Expected Decomposition Time", key="add_expected")
-    safety_notes = st.text_area("Safety / Environmental Notes", key="add_safety")
-    if st.button("Save Entry Locally"):
-        if not name_input.strip():
-            st.error("Provide a name for the entry.")
-        else:
-            user_db = load_user_db(USER_DB_PATH)
-            key = name_input.strip().lower()
-            user_db[key] = {
-                "type": typ,
-                "description": desc.strip() or "No description provided.",
-                "aliases": [a.strip() for a in aliases_raw.split(",") if a.strip()],
-                "safe_dismantle": [s.strip() for s in dismantle_raw.splitlines() if s.strip()],
-                "decomposition_steps": [s.strip() for s in decomp_raw.splitlines() if s.strip()],
-                "expected_time": expected_time.strip() or "Varies",
-                "safety_notes": safety_notes.strip()
-            }
-            save_user_db(USER_DB_PATH, user_db)
-            st.success(f"Saved '{name_input}' to local DB.")
+        extra = [
 
-# Footer
-st.markdown("---")
-st.caption("Enhanced Bio Pick: Explore biodegradable electronics (cellulose, silk, PLA, magnesium, ZnO). Always follow local e-waste and composting rules.")
+            "Determine whether material is biodegradable or recyclable.",
+
+            "Consult environmental waste guidelines.",
+
+            "Send material to an appropriate waste processing facility.",
+
+            "Prevent pollution and environmental contamination."
+
+        ]
+
+    steps = base_steps + extra
+
+    return steps
+
+# ------------------------------------------------
+# USER INPUT SECTION
+# ------------------------------------------------
+
+col1, col2 = st.columns([1,1])
+
+with col1:
+
+    st.markdown('<div class="card">', unsafe_allow_html=True)
+
+    material = st.text_input("Enter Material Name")
+
+    analyze = st.button("Analyze Material")
+
+    st.markdown('</div>', unsafe_allow_html=True)
+
+with col2:
+
+    st.markdown('<div class="card">', unsafe_allow_html=True)
+
+    if analyze and material:
+
+        category = classify_material(material)
+
+        steps = generate_steps(material, category)
+
+        st.subheader(f"Material Identified: {material}")
+
+        st.write(f"**Classification:** {category.replace('_',' ').title()}")
+
+        st.write("### AI Environmental Decomposition Report")
+
+        for i, step in enumerate(steps,1):
+
+            st.markdown(f'<div class="step"><b>Step {i}:</b> {step}</div>', unsafe_allow_html=True)
+
+        st.success("Process generated following environmental safety guidelines.")
+
+    elif analyze:
+
+        st.error("Please enter a material.")
+
+    else:
+
+        st.write("Awaiting material input...")
+
+    st.markdown('</div>', unsafe_allow_html=True)
+
+# ------------------------------------------------
+# PLATFORM IMPACT
+# ------------------------------------------------
+
+st.markdown("""
+<br>
+<div class="card">
+<h3>🌍 Platform Impact</h3>
+
+<ul>
+<li>Educates citizens about safe waste disposal</li>
+<li>Promotes environmentally safe decomposition</li>
+<li>Reduces pollution and landfill waste</li>
+<li>Supports sustainable recycling ecosystems</li>
+</ul>
+
+</div>
+""", unsafe_allow_html=True)
+
+# ------------------------------------------------
+# FOOTER
+# ------------------------------------------------
+
+st.markdown("""
+<div class="footer">
+
+🌱 BioPick AI Environmental Intelligence Platform  
+Designed for Sustainability • Education • Smart Waste Management
+
+</div>
+""", unsafe_allow_html=True)
